@@ -7,6 +7,7 @@ using InventoryManagementSystem.Utilities;
 
 namespace InventoryManagementSystem.Services
 {
+    // In-memory inventory, users, and transactions (no database).
     public class InventoryService
     {
         private readonly List<Category> _categories = new List<Category>();
@@ -23,6 +24,7 @@ namespace InventoryManagementSystem.Services
 
         private readonly User _currentUser;
 
+        // Registers the logged-in user and seeds default sample data.
         public InventoryService(User currentUser)
         {
             _currentUser = currentUser ?? throw new ArgumentNullException(nameof(currentUser));
@@ -30,9 +32,7 @@ namespace InventoryManagementSystem.Services
             SeedDefaultInventory();
         }
 
-        /// <summary>
-        /// Preloads five categories, five suppliers, and five products with varied prices and stock.
-        /// </summary>
+        // Loads starter categories, suppliers, products, and matching initial stock transactions.
         private void SeedDefaultInventory()
         {
             var catElectronics = new Category(_categoryCounter++, "Electronics");
@@ -83,12 +83,16 @@ namespace InventoryManagementSystem.Services
 
         public void AddCategory()
         {
-            Console.Clear();
-            PrintHeading("ADD CATEGORY");
+            BeginInteractiveScreen("ADD CATEGORY");
 
             try
             {
-                string name = InputHelper.GetValidatedString("Enter category name: ");
+                string name = InputHelper.GetValidatedStringCancelable("Enter category name: ");
+                if (name == null)
+                {
+                    ShowCancelled();
+                    return;
+                }
 
                 if (CategoryExistsByName(name))
                 {
@@ -109,13 +113,23 @@ namespace InventoryManagementSystem.Services
 
         public void AddSupplier()
         {
-            Console.Clear();
-            PrintHeading("ADD SUPPLIER");
+            BeginInteractiveScreen("ADD SUPPLIER");
 
             try
             {
-                string name = InputHelper.GetValidatedString("Enter supplier name: ");
-                string contact = InputHelper.GetValidatedString("Enter contact number: ", minLength: 3);
+                string name = InputHelper.GetValidatedStringCancelable("Enter supplier name: ");
+                if (name == null)
+                {
+                    ShowCancelled();
+                    return;
+                }
+
+                string contact = InputHelper.GetValidatedStringCancelable("Enter contact number: ", minLength: 3);
+                if (contact == null)
+                {
+                    ShowCancelled();
+                    return;
+                }
 
                 if (SupplierExistsByName(name))
                 {
@@ -136,8 +150,7 @@ namespace InventoryManagementSystem.Services
 
         public void AddProduct()
         {
-            Console.Clear();
-            PrintHeading("ADD PRODUCT");
+            BeginInteractiveScreen("ADD PRODUCT");
 
             try
             {
@@ -153,7 +166,12 @@ namespace InventoryManagementSystem.Services
                     return;
                 }
 
-                string name = InputHelper.GetValidatedString("Enter product name: ");
+                string name = InputHelper.GetValidatedStringCancelable("Enter product name: ");
+                if (name == null)
+                {
+                    ShowCancelled();
+                    return;
+                }
 
                 if (ProductExistsByName(name))
                 {
@@ -162,21 +180,43 @@ namespace InventoryManagementSystem.Services
                 }
 
                 Category selectedCategory = PromptForExistingCategory("Select category");
+                if (selectedCategory == null)
+                {
+                    ShowCancelled();
+                    return;
+                }
+
                 Supplier selectedSupplier = PromptForExistingSupplier("Select supplier");
+                if (selectedSupplier == null)
+                {
+                    ShowCancelled();
+                    return;
+                }
 
-                decimal price = InputHelper.GetValidDecimal("Enter price: ", 0m);
-                int stock = InputHelper.GetValidInt("Enter initial stock quantity: ", 0);
+                decimal? price = InputHelper.GetValidDecimalCancelable("Enter price (or cancel): ", 0m);
+                if (!price.HasValue)
+                {
+                    ShowCancelled();
+                    return;
+                }
 
-                var product = new Product(_productCounter++, name, selectedCategory, selectedSupplier, price, stock);
+                int? stock = InputHelper.GetValidIntCancelable("Enter initial stock quantity (or cancel): ", 0);
+                if (!stock.HasValue)
+                {
+                    ShowCancelled();
+                    return;
+                }
+
+                var product = new Product(_productCounter++, name, selectedCategory, selectedSupplier, price.Value, stock.Value);
                 _products.Add(product);
 
-                if (stock > 0)
+                if (stock.Value > 0)
                 {
                     var transaction = new TransactionRecord(
                         _transactionCounter++,
                         product,
                         "Initial Stock",
-                        stock,
+                        stock.Value,
                         _currentUser.FullName
                     );
                     _transactions.Add(transaction);
@@ -200,10 +240,12 @@ namespace InventoryManagementSystem.Services
                 if (!_products.Any())
                 {
                     Console.WriteLine("No products found.");
+                    ShowReadOnlyDone();
                     return;
                 }
 
                 PrintProductTable(_products);
+                ShowReadOnlyDone();
             }
             catch (Exception ex)
             {
@@ -213,18 +255,23 @@ namespace InventoryManagementSystem.Services
 
         public void SearchProducts()
         {
-            Console.Clear();
-            PrintHeading("SEARCH PRODUCTS");
+            BeginInteractiveScreen("SEARCH PRODUCTS");
 
             try
             {
                 if (!_products.Any())
                 {
                     Console.WriteLine("No products to search.");
+                    ShowReadOnlyDone();
                     return;
                 }
 
-                string keyword = InputHelper.GetNonEmptyString("Enter product name (or part of the name): ");
+                string keyword = InputHelper.GetNonEmptyStringCancelable("Enter product name (or part of the name): ");
+                if (keyword == null)
+                {
+                    ShowCancelled();
+                    return;
+                }
 
                 List<Product> results = _products
                     .Where(p => p.Name.IndexOf(keyword, StringComparison.OrdinalIgnoreCase) >= 0)
@@ -233,12 +280,14 @@ namespace InventoryManagementSystem.Services
                 if (!results.Any())
                 {
                     Console.WriteLine("No matching products found.");
+                    ShowReadOnlyDone();
                     return;
                 }
 
                 Console.WriteLine();
                 Console.WriteLine("Search results:");
                 PrintProductTable(results);
+                ShowReadOnlyDone();
             }
             catch (Exception ex)
             {
@@ -248,8 +297,7 @@ namespace InventoryManagementSystem.Services
 
         public void UpdateProduct()
         {
-            Console.Clear();
-            PrintHeading("UPDATE PRODUCT");
+            BeginInteractiveScreen("UPDATE PRODUCT");
 
             try
             {
@@ -266,9 +314,19 @@ namespace InventoryManagementSystem.Services
                 }
 
                 PrintProductTable(_products);
-                Product product = PromptForExistingProduct("Enter the product ID to update: ");
+                Product product = PromptForExistingProduct("Enter the product ID to update (0 = cancel): ");
+                if (product == null)
+                {
+                    ShowCancelled();
+                    return;
+                }
 
-                string newName = InputHelper.GetNonEmptyString("Enter new product name: ");
+                string newName = InputHelper.GetNonEmptyStringCancelable("Enter new product name: ");
+                if (newName == null)
+                {
+                    ShowCancelled();
+                    return;
+                }
 
                 if (ProductExistsByName(newName, excludeProductId: product.ProductId))
                 {
@@ -277,25 +335,48 @@ namespace InventoryManagementSystem.Services
                 }
 
                 Category selectedCategory = PromptForExistingCategory("Select new category");
-                Supplier selectedSupplier = PromptForExistingSupplier("Select new supplier");
+                if (selectedCategory == null)
+                {
+                    ShowCancelled();
+                    return;
+                }
 
-                decimal newPrice = InputHelper.GetValidDecimal("Enter new price: ", 0m);
+                Supplier selectedSupplier = PromptForExistingSupplier("Select new supplier");
+                if (selectedSupplier == null)
+                {
+                    ShowCancelled();
+                    return;
+                }
+
+                decimal? newPrice = InputHelper.GetValidDecimalCancelable("Enter new price (or cancel): ", 0m);
+                if (!newPrice.HasValue)
+                {
+                    ShowCancelled();
+                    return;
+                }
 
                 Console.WriteLine();
                 Console.WriteLine("Summary of changes:");
                 Console.WriteLine("  Name:     " + product.Name + " -> " + newName);
                 Console.WriteLine("  Category: " + product.Category.Name + " -> " + selectedCategory.Name);
                 Console.WriteLine("  Supplier: " + product.Supplier.Name + " -> " + selectedSupplier.Name);
-                Console.WriteLine("  Price:    " + product.Price.ToString("N2", CultureInfo.CurrentCulture) + " -> " + newPrice.ToString("N2", CultureInfo.CurrentCulture));
+                Console.WriteLine("  Price:    " + product.Price.ToString("N2", CultureInfo.CurrentCulture) + " -> " + newPrice.Value.ToString("N2", CultureInfo.CurrentCulture));
                 Console.WriteLine();
 
-                if (!InputHelper.GetYesNo("Save these changes? (Y/N): "))
+                bool? confirm = InputHelper.GetYesNoCancelable("Save these changes? (Y/N/cancel): ");
+                if (!confirm.HasValue)
+                {
+                    ShowCancelled();
+                    return;
+                }
+
+                if (!confirm.Value)
                 {
                     Console.WriteLine("Update cancelled.");
                     return;
                 }
 
-                product.UpdateDetails(newName, selectedCategory, selectedSupplier, newPrice);
+                product.UpdateDetails(newName, selectedCategory, selectedSupplier, newPrice.Value);
                 Console.WriteLine("Product updated successfully.");
             }
             catch (Exception ex)
@@ -306,8 +387,7 @@ namespace InventoryManagementSystem.Services
 
         public void DeleteProduct()
         {
-            Console.Clear();
-            PrintHeading("DELETE PRODUCT");
+            BeginInteractiveScreen("DELETE PRODUCT");
 
             try
             {
@@ -318,12 +398,24 @@ namespace InventoryManagementSystem.Services
                 }
 
                 PrintProductTable(_products);
-                Product product = PromptForExistingProduct("Enter the product ID to delete: ");
+                Product product = PromptForExistingProduct("Enter the product ID to delete (0 = cancel): ");
+                if (product == null)
+                {
+                    ShowCancelled();
+                    return;
+                }
 
                 Console.WriteLine();
                 Console.WriteLine("You are about to delete: " + product.Name + " (ID " + product.ProductId + ").");
 
-                if (!InputHelper.GetYesNo("Delete this product? (Y/N): "))
+                bool? confirm = InputHelper.GetYesNoCancelable("Delete this product? (Y/N/cancel): ");
+                if (!confirm.HasValue)
+                {
+                    ShowCancelled();
+                    return;
+                }
+
+                if (!confirm.Value)
                 {
                     Console.WriteLine("Delete cancelled.");
                     return;
@@ -340,8 +432,7 @@ namespace InventoryManagementSystem.Services
 
         public void RestockProduct()
         {
-            Console.Clear();
-            PrintHeading("RESTOCK PRODUCT");
+            BeginInteractiveScreen("RESTOCK PRODUCT");
 
             try
             {
@@ -352,23 +443,33 @@ namespace InventoryManagementSystem.Services
                 }
 
                 PrintProductTable(_products);
-                Product product = PromptForExistingProduct("Enter the product ID to restock: ");
+                Product product = PromptForExistingProduct("Enter the product ID to restock (0 = cancel): ");
+                if (product == null)
+                {
+                    ShowCancelled();
+                    return;
+                }
 
-                int quantity = InputHelper.GetValidInt("Enter quantity to add: ", 1);
+                int? quantity = InputHelper.GetValidIntCancelable("Enter quantity to add (or cancel): ", 1);
+                if (!quantity.HasValue)
+                {
+                    ShowCancelled();
+                    return;
+                }
 
-                if (product.StockQuantity > int.MaxValue - quantity)
+                if (product.StockQuantity > int.MaxValue - quantity.Value)
                 {
                     Console.WriteLine("That quantity is too large for the current stock total.");
                     return;
                 }
 
-                product.Restock(quantity);
+                product.Restock(quantity.Value);
 
                 var transaction = new TransactionRecord(
                     _transactionCounter++,
                     product,
                     "Restock",
-                    quantity,
+                    quantity.Value,
                     _currentUser.FullName
                 );
                 _transactions.Add(transaction);
@@ -383,8 +484,7 @@ namespace InventoryManagementSystem.Services
 
         public void DeductStock()
         {
-            Console.Clear();
-            PrintHeading("DEDUCT STOCK");
+            BeginInteractiveScreen("DEDUCT STOCK");
 
             try
             {
@@ -395,7 +495,12 @@ namespace InventoryManagementSystem.Services
                 }
 
                 PrintProductTable(_products);
-                Product product = PromptForExistingProduct("Enter the product ID to deduct stock from: ");
+                Product product = PromptForExistingProduct("Enter the product ID to deduct stock from (0 = cancel): ");
+                if (product == null)
+                {
+                    ShowCancelled();
+                    return;
+                }
 
                 if (product.StockQuantity <= 0)
                 {
@@ -403,18 +508,24 @@ namespace InventoryManagementSystem.Services
                     return;
                 }
 
-                int quantity = InputHelper.GetValidInt(
-                    "Enter quantity to deduct (1-" + product.StockQuantity + "): ",
+                int? quantity = InputHelper.GetValidIntCancelable(
+                    "Enter quantity to deduct (1-" + product.StockQuantity + ", 0 = cancel): ",
                     1,
                     product.StockQuantity);
 
-                product.DeductStock(quantity);
+                if (!quantity.HasValue)
+                {
+                    ShowCancelled();
+                    return;
+                }
+
+                product.DeductStock(quantity.Value);
 
                 var transaction = new TransactionRecord(
                     _transactionCounter++,
                     product,
                     "Deduct",
-                    quantity,
+                    quantity.Value,
                     _currentUser.FullName
                 );
                 _transactions.Add(transaction);
@@ -437,10 +548,12 @@ namespace InventoryManagementSystem.Services
                 if (!_transactions.Any())
                 {
                     Console.WriteLine("No transactions found.");
+                    ShowReadOnlyDone();
                     return;
                 }
 
                 PrintTransactionTable(_transactions);
+                ShowReadOnlyDone();
             }
             catch (Exception ex)
             {
@@ -450,8 +563,7 @@ namespace InventoryManagementSystem.Services
 
         public void ShowLowStockItems()
         {
-            Console.Clear();
-            PrintHeading("LOW-STOCK ITEMS");
+            BeginInteractiveScreen("LOW-STOCK ITEMS");
 
             try
             {
@@ -461,20 +573,27 @@ namespace InventoryManagementSystem.Services
                     return;
                 }
 
-                int threshold = InputHelper.GetValidInt("Enter low-stock threshold (0 or higher): ", 0);
+                int? threshold = InputHelper.GetValidIntCancelable("Enter low-stock threshold (0 or higher, or cancel): ", 0);
+                if (!threshold.HasValue)
+                {
+                    ShowCancelled();
+                    return;
+                }
 
                 List<Product> lowStockProducts = _products
-                    .Where(p => p.StockQuantity <= threshold)
+                    .Where(p => p.StockQuantity <= threshold.Value)
                     .ToList();
 
                 if (!lowStockProducts.Any())
                 {
                     Console.WriteLine("No products at or below that threshold.");
+                    ShowReadOnlyDone();
                     return;
                 }
 
                 Console.WriteLine();
                 PrintProductTable(lowStockProducts);
+                ShowReadOnlyDone();
             }
             catch (Exception ex)
             {
@@ -492,12 +611,14 @@ namespace InventoryManagementSystem.Services
                 if (!_products.Any())
                 {
                     Console.WriteLine("No products in inventory.");
+                    ShowReadOnlyDone();
                     return;
                 }
 
                 decimal totalValue = _products.Sum(p => p.GetInventoryValue());
                 Console.WriteLine();
                 Console.WriteLine("Total inventory value: " + totalValue.ToString("N2", CultureInfo.CurrentCulture));
+                ShowReadOnlyDone();
             }
             catch (Exception ex)
             {
@@ -532,8 +653,11 @@ namespace InventoryManagementSystem.Services
 
             while (true)
             {
-                int id = InputHelper.GetValidInt("Enter category ID: ", 1);
-                Category found = _categories.FirstOrDefault(c => c.CategoryId == id);
+                int? id = InputHelper.GetValidIntCancelable("Enter category ID (0 = cancel): ", 1);
+                if (!id.HasValue)
+                    return null;
+
+                Category found = _categories.FirstOrDefault(c => c.CategoryId == id.Value);
                 if (found != null)
                     return found;
 
@@ -549,8 +673,11 @@ namespace InventoryManagementSystem.Services
 
             while (true)
             {
-                int id = InputHelper.GetValidInt("Enter supplier ID: ", 1);
-                Supplier found = _suppliers.FirstOrDefault(s => s.SupplierId == id);
+                int? id = InputHelper.GetValidIntCancelable("Enter supplier ID (0 = cancel): ", 1);
+                if (!id.HasValue)
+                    return null;
+
+                Supplier found = _suppliers.FirstOrDefault(s => s.SupplierId == id.Value);
                 if (found != null)
                     return found;
 
@@ -562,8 +689,11 @@ namespace InventoryManagementSystem.Services
         {
             while (true)
             {
-                int id = InputHelper.GetValidInt(prompt, 1);
-                Product found = _products.FirstOrDefault(p => p.ProductId == id);
+                int? id = InputHelper.GetValidIntCancelable(prompt, 1);
+                if (!id.HasValue)
+                    return null;
+
+                Product found = _products.FirstOrDefault(p => p.ProductId == id.Value);
                 if (found != null)
                     return found;
 
@@ -573,6 +703,31 @@ namespace InventoryManagementSystem.Services
 
         // --- Console formatting ---
 
+        // Clears the screen, prints the task title, and shows cancel hints.
+        private void BeginInteractiveScreen(string title)
+        {
+            Console.Clear();
+            PrintHeading(title);
+            InputHelper.WriteTextCancelHint();
+            InputHelper.WriteIdCancelHint();
+            Console.WriteLine();
+        }
+
+        // User chose cancel; main menu appears after the outer pause.
+        private static void ShowCancelled()
+        {
+            Console.WriteLine();
+            Console.WriteLine("Cancelled. Returning to the main menu after Continue.");
+        }
+
+        // Shown after list/report screens so the user knows how to go back.
+        private static void ShowReadOnlyDone()
+        {
+            Console.WriteLine();
+            Console.WriteLine("Use Continue below to return to the main menu.");
+        }
+
+        // Simple framed section title for the CLI.
         private static void PrintHeading(string title)
         {
             Console.WriteLine("-----------------------------------------");

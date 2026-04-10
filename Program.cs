@@ -13,9 +13,13 @@ namespace InventoryManagementSystem
         private const string AdminUsername = "admin";
         private const string AdminPassword = "admin123";
 
+        // Runs login once, then the main menu loop until the user exits.
         private static void Main(string[] args)
         {
             User adminUser = PromptAdminLogin();
+            if (adminUser == null)
+                return;
+
             var inventoryService = new InventoryService(adminUser);
             bool exit = false;
 
@@ -25,6 +29,8 @@ namespace InventoryManagementSystem
                 {
                     Console.Clear();
                     PrintMainMenu();
+                    Console.WriteLine("  0 = Exit  |  In other screens: type cancel to go back, 0 cancels ID prompts.");
+                    Console.WriteLine();
 
                     int choice = InputHelper.GetValidInt("Choose an option: ", MenuMin, MenuMax);
                     Console.WriteLine();
@@ -90,6 +96,7 @@ namespace InventoryManagementSystem
             }
         }
 
+        // Returns null when the user cancels (username or password cancel).
         private static User PromptAdminLogin()
         {
             while (true)
@@ -99,9 +106,24 @@ namespace InventoryManagementSystem
                 Console.WriteLine("              ADMIN LOGIN                ");
                 Console.WriteLine("=========================================");
                 Console.WriteLine();
+                InputHelper.WriteTextCancelHint();
+                Console.WriteLine("  (Password: type " + InputHelper.CancelToken + " to exit the program.)");
+                Console.WriteLine();
 
-                string username = InputHelper.GetNonEmptyString("Username: ", minLength: 1, maxLength: 50);
+                string username = InputHelper.GetNonEmptyStringCancelable("Username: ", minLength: 1, maxLength: 50);
+                if (username == null)
+                {
+                    Console.WriteLine();
+                    Console.WriteLine("Login cancelled. Goodbye.");
+                    return null;
+                }
+
                 string password = InputHelper.GetPassword("Password: ", minLength: 1, maxLength: 128);
+                if (password == null)
+                {
+                    Console.WriteLine("Login cancelled. Goodbye.");
+                    return null;
+                }
 
                 if (username.Equals(AdminUsername, StringComparison.OrdinalIgnoreCase) &&
                     password == AdminPassword)
@@ -121,6 +143,7 @@ namespace InventoryManagementSystem
             }
         }
 
+        // Main command list; 0 exits the application.
         private static void PrintMainMenu()
         {
             Console.WriteLine("=========================================");
